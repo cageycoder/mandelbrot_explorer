@@ -1,0 +1,5 @@
+// mandel.rc -- the app's embedded window/file icon.
+// ID 1 is the conventional "main icon" slot: the shell (title bar, taskbar,
+// Explorer) picks it up automatically. Compiled by rc.exe into mandel.res,
+// which build_arm64.bat passes to the linker.
+1 ICON "mandel.ico"

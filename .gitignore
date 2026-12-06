@@ -1,0 +1,26 @@
+# Build output
+mandelbrot_app.exe
+mandel_anim.exe
+tests/*.exe
+mandel.res
+
+# Externally fetched third-party dependencies (see DEPENDENCIES.md)
+third_party/
+
+# Runtime-generated
+imgui.ini
+save_debug.log
+mandelbrot_capture.png
+mandelbrot-*.png
+animation/
+__pycache__/
+
+# Windows and Vim temporary files
+Thumbs.db
+Desktop.ini
+*.lnk
+*.swp
+*.swo
+*.swn
+*~
+.*.un~
