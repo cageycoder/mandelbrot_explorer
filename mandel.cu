@@ -121,8 +121,9 @@ __device__ __forceinline__ SampleResult shade_sample(int iter, int maxIter,
         }
     }
 
-    RGBf base = palette_color_f(params.palette, smooth_val, dist_px, interior,
-                                params.logColor, params.colorDensity, params.colorPhase);
+    RGBf base = palette_color_blended(params.palette, params.paletteB, params.paletteBlend,
+                                      smooth_val, dist_px, interior,
+                                      params.logColor, params.colorDensity, params.colorPhase);
     RGBf c = base;
     RGBf cConj = base;
     if (!interior && params.shading3D && hasDeriv) {
@@ -305,8 +306,9 @@ __device__ __forceinline__ SampleResult eval_double_sample(double i0, double j0,
     // exact original instruction count and analytical cardioid/period-2 shortcut.
     if (formula == FORMULA_MANDELBROT && d == 2 && isParamOnly) {
         if (in_cardioid_or_bulb(i0, j0, 1e-12)) {
-            RGBf c = palette_color_f(params.palette, (float)params.maxIter, 0.0f, true,
-                                     params.logColor, params.colorDensity, params.colorPhase);
+            RGBf c = palette_color_blended(params.palette, params.paletteB, params.paletteBlend,
+                                           (float)params.maxIter, 0.0f, true,
+                                           params.logColor, params.colorDensity, params.colorPhase);
             return { c, c, (float)params.maxIter, 0.0f, 0.0f, 0.0f, true };
         }
 
@@ -590,8 +592,9 @@ __device__ __forceinline__ SampleResult eval_dd_sample(dd p_re, dd p_im,
     // exact 3-dd_mul hot loop and analytical cardioid/period-2 shortcut.
     if (formula == FORMULA_MANDELBROT && d == 2 && isParamOnly) {
         if (in_cardioid_or_bulb(p_re.hi, p_im.hi, 1e-11)) {
-            RGBf c = palette_color_f(params.palette, (float)params.maxIter, 0.0f, true,
-                                     params.logColor, params.colorDensity, params.colorPhase);
+            RGBf c = palette_color_blended(params.palette, params.paletteB, params.paletteBlend,
+                                           (float)params.maxIter, 0.0f, true,
+                                           params.logColor, params.colorDensity, params.colorPhase);
             return { c, c, (float)params.maxIter, 0.0f, 0.0f, 0.0f, true };
         }
 
@@ -1126,7 +1129,9 @@ void mandel_render(unsigned int* d_image, RenderStats* d_stats, int wpx, int hpx
     double j_span = view.width * (double)hpx / wpx;
     double pixel_size = view.width / (double)wpx;
     double log_pixel_size = log(pixel_size > 1e-300 ? pixel_size : 1e-300);
-    bool needDeriv = params.shading3D || (params.palette == PALETTE_DISTANCE_GLOW);
+    bool needDeriv = params.shading3D ||
+                     (params.palette == PALETTE_DISTANCE_GLOW) ||
+                     (params.paletteBlend > 0.0f && params.paletteB == PALETTE_DISTANCE_GLOW);
 
     double cosA = cos(view.angle);
     double sinA = sin(view.angle);
@@ -1598,8 +1603,9 @@ __global__ void mandel_recolor_field_kernel(unsigned int* image,
         SampleField sf = d_field[base + s];
         bool interior = (sf.smooth < 0.0f);
         float sv = interior ? (float)params.maxIter : sf.smooth;
-        RGBf c = palette_color_f(params.palette, sv, sf.dist_px, interior,
-                                 params.logColor, params.colorDensity, params.colorPhase);
+        RGBf c = palette_color_blended(params.palette, params.paletteB, params.paletteBlend,
+                                       sv, sf.dist_px, interior,
+                                       params.logColor, params.colorDensity, params.colorPhase);
         if (!interior && params.shading3D) {
             c = apply_shading_3d(c, sf.nx, sf.ny, params.lightAzimuth, params.lightElevation);
         }
@@ -1634,7 +1640,9 @@ void mandel_render_field(SampleField* d_field, int wpx, int hpx,
     double j_span = view.width * (double)hpx / wpx;
     double pixel_size = view.width / (double)wpx;
     double log_pixel_size = log(pixel_size > 1e-300 ? pixel_size : 1e-300);
-    bool needDeriv = params.shading3D || (params.palette == PALETTE_DISTANCE_GLOW);
+    bool needDeriv = params.shading3D ||
+                     (params.palette == PALETTE_DISTANCE_GLOW) ||
+                     (params.paletteBlend > 0.0f && params.paletteB == PALETTE_DISTANCE_GLOW);
 
     double cosA = cos(view.angle);
     double sinA = sin(view.angle);

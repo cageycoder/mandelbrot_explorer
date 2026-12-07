@@ -408,6 +408,10 @@ inline std::vector<uint8_t> buildMetadataChunks(const ExportMetadata& meta) {
     std::string formulaId    = kFormulaIds[formulaIdx];
     std::string formulaHuman = cleanFormulaName(formulaIdx, powerVal, meta.params.julia, jbEff);
     std::string paletteName  = cleanPaletteName(meta.params.palette);
+    bool hasPalBlend = (meta.params.paletteBlend > 0.0f && meta.params.paletteBlend < 1.0f &&
+                        meta.params.paletteB >= 0 && meta.params.paletteB < PALETTE_COUNT &&
+                        meta.params.paletteB != meta.params.palette);
+    std::string paletteBName = hasPalBlend ? cleanPaletteName(meta.params.paletteB) : "";
     std::string zoomShort    = fmtZoomShort(zoomLevel);
     std::string centerHuman  = fmtCenterHuman(meta.view);
     std::string precision    = meta.params.useDD ? "double-double" : "double";
@@ -483,7 +487,10 @@ inline std::vector<uint8_t> buildMetadataChunks(const ExportMetadata& meta) {
         ",\"auto_iterations\":" + (meta.autoIter ? "true" : "false") +
         ",\"precision\":\"" + precision + "\""
         ",\"palette_index\":" + std::to_string(meta.params.palette) +
-        ",\"palette\":\"" + jsonEscape(paletteName) + "\""
+        ",\"palette\":\"" + jsonEscape(paletteName) + "\"" +
+        (hasPalBlend ? (",\"palette_b_index\":" + std::to_string(meta.params.paletteB) +
+                        ",\"palette_b\":\"" + jsonEscape(paletteBName) + "\"" +
+                        ",\"palette_blend\":" + fmtFloat(meta.params.paletteBlend)) : "") +
         ",\"log_color\":" + (meta.params.logColor ? "true" : "false") +
         ",\"color_density\":" + denStr +
         ",\"color_phase\":" + phStr +

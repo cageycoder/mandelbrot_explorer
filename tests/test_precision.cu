@@ -382,6 +382,61 @@ static void run_render_checks() {
         printf("RENDER_CHECK slice_4d_endpoints %d %d %d z6_s0_and_s1\n", pass, maxDiff, diffPx);
     }
 
+    // Check 5: Palette cross-fade endpoints (t=0, t=1) + mid-fade SampleField parity
+    {
+        View v = view_make(-0.75, 0.1, 0.6);
+        RenderParams pA = default_params();
+        pA.maxIter = 512;
+        pA.palette = 8; // Sumi Ink (ivory interior)
+        pA.paletteB = 9; // Distance Glow (obsidian interior + dist_px filaments)
+        pA.paletteBlend = 0.0f;
+        pA.antialias = false;
+        pA.shading3D = true;
+
+        RenderParams pPureA = pA;
+        pPureA.paletteB = -1;
+
+        mandel_render(d_imgA, nullptr, W, H, pA, v, nullptr);
+        mandel_render(d_imgB, nullptr, W, H, pPureA, v, nullptr);
+        cudaDeviceSynchronize();
+        cudaMemcpy(hA.data(), d_imgA, N * sizeof(unsigned int), cudaMemcpyDeviceToHost);
+        cudaMemcpy(hB.data(), d_imgB, N * sizeof(unsigned int), cudaMemcpyDeviceToHost);
+        int md0 = 0, dp0 = 0;
+        compare_images(hA, hB, md0, dp0);
+
+        RenderParams pB = pA;
+        pB.paletteBlend = 1.0f;
+        RenderParams pPureB = pA;
+        pPureB.palette = 9;
+        pPureB.paletteB = -1;
+        pPureB.paletteBlend = 0.0f;
+
+        mandel_render(d_imgA, nullptr, W, H, pB, v, nullptr);
+        mandel_render(d_imgB, nullptr, W, H, pPureB, v, nullptr);
+        cudaDeviceSynchronize();
+        cudaMemcpy(hA.data(), d_imgA, N * sizeof(unsigned int), cudaMemcpyDeviceToHost);
+        cudaMemcpy(hB.data(), d_imgB, N * sizeof(unsigned int), cudaMemcpyDeviceToHost);
+        int md1 = 0, dp1 = 0;
+        compare_images(hA, hB, md1, dp1);
+
+        RenderParams pMid = pA;
+        pMid.paletteBlend = 0.5f;
+        mandel_render(d_imgA, nullptr, W, H, pMid, v, nullptr);
+        mandel_render_field(d_field, W, H, pMid, v, nullptr);
+        mandel_recolor_field(d_imgB, d_field, W, H, pMid, nullptr);
+        cudaDeviceSynchronize();
+        cudaMemcpy(hA.data(), d_imgA, N * sizeof(unsigned int), cudaMemcpyDeviceToHost);
+        cudaMemcpy(hB.data(), d_imgB, N * sizeof(unsigned int), cudaMemcpyDeviceToHost);
+        int mdM = 0, dpM = 0;
+        compare_images(hA, hB, mdM, dpM);
+
+        int maxDiff = md0 > md1 ? md0 : md1;
+        if (mdM > maxDiff) maxDiff = mdM;
+        int diffPx = dp0 + dp1 + dpM;
+        int pass = (maxDiff == 0 && diffPx == 0) ? 1 : 0;
+        printf("RENDER_CHECK palette_crossfade_field %d %d %d sumi_to_distglow\n", pass, maxDiff, diffPx);
+    }
+
     cudaFree(d_imgA);
     cudaFree(d_imgB);
     cudaFree(d_field);
