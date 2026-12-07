@@ -58,6 +58,14 @@ struct FrameSpec {
     float  lightAz = DEFAULT_LIGHT_AZIMUTH;
     bool   hasLightEl = false;
     float  lightEl = DEFAULT_LIGHT_ELEVATION;
+    bool   hasPalette = false;
+    int    palette = 0;
+    bool   hasPaletteB = false;
+    int    paletteB = -1;
+    bool   hasPaletteBlend = false;
+    float  paletteBlend = 0.0f;
+    bool   hasDensity = false;
+    float  colorDensity = 1.0f;
 };
 
 // ---------------------------------------------------------------------------
@@ -341,6 +349,31 @@ static bool loadFramesJson(const char* path, std::vector<FrameSpec>& frames, int
             fs.hasLightEl = true;
             fs.lightEl = (float)lVal;
         }
+        double pVal = 0.0;
+        if (extractJsonNumber(obj, "palette", pVal)) {
+            int p = (int)(pVal + 0.5);
+            if (p < 0) p = 0;
+            if (p >= PALETTE_COUNT) p = PALETTE_COUNT - 1;
+            fs.hasPalette = true;
+            fs.palette = p;
+        }
+        if (extractJsonNumber(obj, "palette_b", pVal)) {
+            int p = (int)(pVal + 0.5);
+            if (p < 0) p = 0;
+            if (p >= PALETTE_COUNT) p = PALETTE_COUNT - 1;
+            fs.hasPaletteB = true;
+            fs.paletteB = p;
+        }
+        if (extractJsonNumber(obj, "palette_blend", pVal)) {
+            if (pVal < 0.0) pVal = 0.0;
+            if (pVal > 1.0) pVal = 1.0;
+            fs.hasPaletteBlend = true;
+            fs.paletteBlend = (float)pVal;
+        }
+        if (extractJsonNumber(obj, "color_density", pVal) && pVal > 0.0) {
+            fs.hasDensity = true;
+            fs.colorDensity = (float)pVal;
+        }
         frames.push_back(fs);
     }
 
@@ -377,8 +410,21 @@ static bool viewsMatch(const FrameSpec& a, const FrameSpec& b) {
 }
 
 static bool framesMatch(const FrameSpec& a, const FrameSpec& b,
-                        float defaultPhase, float defaultLightAz, float defaultLightEl) {
+                        float defaultPhase, float defaultLightAz, float defaultLightEl,
+                        int defaultPalette, float defaultDensity) {
     if (!viewsMatch(a, b)) return false;
+    int palAa = a.hasPalette ? a.palette : defaultPalette;
+    int palAb = b.hasPalette ? b.palette : defaultPalette;
+    float pba = a.hasPaletteBlend ? a.paletteBlend : 0.0f;
+    float pbb = b.hasPaletteBlend ? b.paletteBlend : 0.0f;
+    int palBa = (pba > 0.0f && a.hasPaletteB) ? a.paletteB : palAa;
+    int palBb = (pbb > 0.0f && b.hasPaletteB) ? b.paletteB : palAb;
+    if (palAa != palAb || palBa != palBb || fabsf(pba - pbb) > 1e-5f) return false;
+
+    float da = a.hasDensity ? a.colorDensity : defaultDensity;
+    float db = b.hasDensity ? b.colorDensity : defaultDensity;
+    if (fabsf(da - db) > 1e-4f) return false;
+
     float pa = wrap01(a.hasPhase ? a.colorPhase : defaultPhase);
     float pb = wrap01(b.hasPhase ? b.colorPhase : defaultPhase);
     float dp = fabsf(pa - pb);
@@ -635,7 +681,7 @@ int main(int argc, char** argv) {
             const FrameSpec& cur = frames[(size_t)(fIdx - 1)];
             for (int s = startFrame; s < fIdx; ++s) {
                 if (reuseSrc[(size_t)s] != 0) continue;
-                if (framesMatch(frames[(size_t)(s - 1)], cur, phase, lightAz, lightEl)) {
+                if (framesMatch(frames[(size_t)(s - 1)], cur, phase, lightAz, lightEl, palette, density)) {
                     reuseSrc[(size_t)fIdx] = s;
                     cacheRefCount[(size_t)s]++;
                     reuseCount++;
@@ -789,10 +835,12 @@ int main(int argc, char** argv) {
 
             RenderParams params{};
             params.maxIter      = (fs.iterations > 0) ? fs.iterations : iterations;
-            params.palette      = palette;
+            params.palette      = fs.hasPalette ? fs.palette : palette;
+            params.paletteB     = fs.hasPaletteB ? fs.paletteB : -1;
+            params.paletteBlend = fs.hasPaletteBlend ? fs.paletteBlend : 0.0f;
             params.useDD        = (fs.width < DD_WIDTH_THRESHOLD);
             params.logColor     = logColor;
-            params.colorDensity = density;
+            params.colorDensity = fs.hasDensity ? fs.colorDensity : density;
             params.colorPhase   = fs.hasPhase ? fs.colorPhase : phase;
             params.shading3D      = shading3D;
             params.antialias      = antialias;
@@ -823,7 +871,23 @@ int main(int argc, char** argv) {
                             return cleanupAndFail();
                         }
                     }
-                    mandel_render_field(d_field, width, height, params, view, (void*)stream);
+                    // If any frame in this static-viewpoint run uses Distance Glow
+                    // (palette 9), ensure derivatives are captured into d_field even
+                    // if --no-3d was passed.
+                    RenderParams fieldParams = params;
+                    if (!fieldParams.shading3D) {
+                        for (int k = fIdx; k <= endFrame && inFieldRun[(size_t)k]; ++k) {
+                            const FrameSpec& fk = frames[(size_t)(k - 1)];
+                            if (!viewsMatch(fs, fk)) break;
+                            int pA = fk.hasPalette ? fk.palette : palette;
+                            int pB = (fk.hasPaletteB && fk.hasPaletteBlend && fk.paletteBlend > 0.0f) ? fk.paletteB : -1;
+                            if (pA == PALETTE_DISTANCE_GLOW || pB == PALETTE_DISTANCE_GLOW) {
+                                fieldParams.shading3D = true;
+                                break;
+                            }
+                        }
+                    }
+                    mandel_render_field(d_field, width, height, fieldParams, view, (void*)stream);
                     cachedFieldSpec = fs;
                     hasCachedField = true;
                     gpuRendered++;

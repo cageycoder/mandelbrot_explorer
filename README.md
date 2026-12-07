@@ -59,9 +59,12 @@ Toolkit, MSVC, Windows SDK) and instructions for populating `third_party/` (Dear
   All families and 4D slices support both 64-bit `double` and 128-bit double-double precision,
   generalized $\log_d$ smooth coloring, and exact analytical derivatives / 2×2 real Jacobians for
   3D shading and Distance Glow.
-- **Top-10 palettes + instant hotkeys (`1`–`9`, `0`).** HSL Rainbow, Cosine (IQ), Greyscale,
-  Ultra Fractal, Inferno (blackbody flame), Electric, Copper & Patina, Abyssal, Sumi Ink (with
-  warm ivory interior), and Distance Glow (exterior distance estimation for sub-pixel filaments).
+- **Top-10 palettes + smooth cross-fade switching (`1`–`9`, `0`).** HSL Rainbow, Cosine (IQ),
+  Greyscale, Ultra Fractal, Inferno (blackbody flame), Electric, Copper & Patina, Abyssal,
+  Sumi Ink (with warm ivory interior), and Distance Glow (exterior distance estimation for
+  sub-pixel filaments). Switching palettes on any settled view cross-fades smoothly in gamma-2
+  linear light over `0.40s` at 60 fps on the cached GPU `SampleField` with zero orbit
+  recomputation.
 - **Deep-zoom coloring, 3D relighting & quality.** Log-scaled color mapping (prevents rainbow
   confetti at deep zooms), live **Color density** and **Color phase** sliders, live **60 fps
   color-phase cycling (`C`)** and **interactive 3D relighting** (adjustable **Light azimuth**
@@ -192,7 +195,7 @@ the HSL rainbow palette. The HUD (top-left) shows live status and the controls.
 | **`]` / `[`** | 2× zoom in / out at the center. |
 | **`,` / `.`** (`<` / `>`) | Rotate camera counter-clockwise / clockwise by `5°` (both unshifted `,`/`.` and shifted `<`/`>` work; 3D lighting stays fixed in screen space and pan/zoom track the rotated view). |
 | **`A` / `Z`** | Step the manual iteration count up / down to the next power of two (64–65536). |
-| **`1`–`9`, `0`** | Instantly switch between the top-10 palettes (top row or numpad; ignored while typing in a text box). |
+| **`1`–`9`, `0`** | Smoothly switch between the top-10 palettes (`0.40s` gamma-2 linear-light cross-fade on cached views; top row or numpad; ignored while typing in a text box). |
 | **`J`** | Toggle **Julia mode** — pressing `J` with the cursor over the fractal in parameter mode opens the Julia set for the exact complex point under the cursor (and restores your saved view when toggled back). |
 | **`C`** | Toggle live 60 fps color-phase cycling (recolors the cached GPU orbit/normal field without recomputing orbits). |
 | **`X` / `V`** | Decrease / increase live color-cycling speed in `0.05 cyc/s` steps (`-2` to `+2` cyc/s; crosses `0` to reverse direction). |
@@ -334,8 +337,8 @@ script to match your GPU/machine).
 #### 2. Generate a reusable coordinate index (JSON)
 
 Keep generated indices, keyframes, and video blobs inside the untracked `animation/`
-directory. Ten coordinate-index generators are bundled under `generators/` (covering all ten
-built-in palettes):
+directory. Eleven coordinate-index generators are bundled under `generators/` (covering all ten
+built-in palettes individually plus an all-10-palette grand gallery tour):
 
 - **`generators/generate_bulb_zoom_index.py`** — builds a 1200-frame, $C^\infty$-smooth cosine ping-pong
   loop that starts on the period-2 "head" (`-1.30 + 0i`, width `1.45`, ~`2.41×` zoom), pans and
@@ -407,6 +410,14 @@ built-in palettes):
   spotlight orbit (`48° → 16° → 48°` elevation), and `+2` rainbow cycles over `9s`, and folds
   back seamlessly via lossless QOI replay (`839` frames; see
   [About the 4D Hyperplane Slice](#about-the-4d-hyperplane-slice)).
+- **`generators/generate_dd_palette_tour_index.py`** — builds a 7,200-frame (`120.0s` / `2:00` @ 60 fps)
+  **128-bit double-double All-10-Palette Grand Gallery Tour** anchored on the `8.75 × 10²² ×`
+  Seahorse Filigree Rose (`width = 4.0e-23`, `40,960` iterations, constant `color_density = 2.05`):
+  computes ONE GPU `SampleField` capture on frame 1 and re-shades all remaining `7,199` frames
+  in milliseconds, gliding smoothly through all 10 palettes (`9.0s` hold + `3.0s` $C^2$ quintic
+  gamma-2 cross-fade = `12.0s` per palette, sized for native YouTube chapter markers) while
+  orbiting the 3D spotlight (`2 × 360°`, `58° ↔ 22°` elevation breath) and gently drifting
+  `color_phase` (`+2` closed-loop cycles).
 
 ```powershell
 mkdir animation -Force | Out-Null
@@ -420,6 +431,7 @@ python generators\generate_julia_morph_index.py --out animation\julia_morph_fram
 python generators\generate_spiral_droste_index.py --out animation\spiral_droste_frames.json
 python generators\generate_burning_ship_relight_index.py --out animation\burning_ship_relight_frames.json
 python generators\generate_multibrot_4d_morph_index.py --out animation\multibrot_4d_morph_frames.json
+python generators\generate_dd_palette_tour_index.py --out animation\dd_palette_tour_frames.json
 ```
 
 Each frame entry stores lossless double-double center coordinates (`cx_hi`/`cx_lo`,
@@ -475,8 +487,12 @@ without recalculating positions. Future zoom paths can be added as sibling
 .\mandel_anim.exe --index animation\multibrot_4d_morph_frames.json --size 3840x2160 `
     --formula mandelbrot --power 6 --palette 0 --density 1.20 --3d --aa --mp4 animation\multibrot_4d_morph_4k.mp4 --fps 60 --cq 16 --preset p6
 
+# 128-bit DD All-10-Palette Grand Gallery Tour: full 4K60 UHD (8.75e22x Filigree Rose, 40960 iters, 1 capture + 7199 GPU recolors)
+.\mandel_anim.exe --index animation\dd_palette_tour_frames.json --size 3840x2160 `
+    --3d --aa --no-mirror-loop --mp4 animation\dd_palette_tour_4k.mp4 --fps 60 --cq 16 --preset p6
+
 # Loop playback check with ffplay (infinite loop)
-ffplay animation\multibrot_4d_morph_4k.mp4 -loop 0
+ffplay animation\dd_palette_tour_4k.mp4 -loop 0
 ```
 
 To also save sequential PNG frames (`<prefix>-0001.png`, ...), pass `--frames-dir <dir>`
@@ -490,7 +506,7 @@ MP4). Key `mandel_anim.exe` options:
 | `--iterations N` | Fixed iteration budget applied across all frames (default `4096`; `8192` recommended for 1080p/4K bulb zoom). |
 | `--formula NAME` / `--power N` / `--julia RE IM` / `--julia-blend F` | Select fractal family (`mandelbrot`, `tricorn`, `burning_ship`), integer exponent (`2..8`), optional Julia constant `c = RE + i·IM`, and 4D hyperplane slice angle `F` in `[0, 1]` (`0` = parameter plane, `1` = Julia set; JSON frames may also specify per-frame `julia_re`/`julia_im`/`julia_blend` for Julia and 4D morph animations). |
 | `--angle DEG` | Clockwise camera rotation in degrees (default `0.0`; JSON frames may also specify per-frame `angle_deg` or `angle_rad` for spiraling dives and rotated Droste loops). |
-| `--palette 0..9` / `--linear` / `--density F` / `--phase F` | Color controls matching `mandelbrot_app.exe` (default palette `3` = Ultra Fractal). |
+| `--palette 0..9` / `--linear` / `--density F` / `--phase F` | Color controls matching `mandelbrot_app.exe` (default palette `3` = Ultra Fractal). JSON frames may also specify per-frame `palette`, `palette_b`, `palette_blend` (`0..1` gamma-2 linear-light cross-fade), and `color_density` — all running on the fast cached GPU `SampleField` recolor path. |
 | `--3d` / `--no-3d`, `--aa` / `--no-aa` | Toggle 3D normal-map shading and 2×2 RGSS anti-aliasing (both default on). |
 | `--light-az DEG` / `--light-el DEG` / `--light AZ EL` | Configure 3D key-light azimuth (`0°–360°`, default `225°`) and elevation (`5°–85°`, default `49°`). JSON frames may also specify per-frame `light_az`/`light_el` — static-viewpoint relighting sweeps automatically reuse the cached GPU `SampleField` for millisecond re-shading. |
 | `--mp4 PATH` | Pipe raw BGRA frames directly to `ffmpeg` (`hevc_nvenc`, `yuv420p`, `hvc1`, `+faststart`). |
@@ -764,14 +780,15 @@ tests\build_tests_arm64.bat     # or tests\build_tests_x86-64.bat
 python tests\verify_math.py
 ```
 
-`tests/test_precision.cu` includes `mandel.cu` directly and checks 133 cases in ~1 second:
+`tests/test_precision.cu` includes `mandel.cu` directly and checks 134 cases in ~1 second:
 17 device `dd` arithmetic edge cases (`TwoSum`/`TwoDiff` magnitude ordering, cancellation, FMA
 split preservation), 21 `cpow_double`/`cpow_dd` checks across `d = 2..8`, 79 golden orbit &
 escape-count checks (including parabolic-cusp periodicity stress tests up to 31k iterations,
 all 3 fractal families, 4D slices, deep-zoom DD up to $10^{21}\times$, and a $6 \times 6$ DD
 reference patch at `width = 6e-18`), 10 analytical 3D normal checks vs 80-digit central finite
-differences, and 6 end-to-end GPU render consistency checks (`double`↔`DD` parity & `5e-11`
-threshold seam, `cy == 0` symmetry, `SampleField` recolor, and 4D slice endpoints).
+differences, and 7 end-to-end GPU render consistency checks (`double`↔`DD` parity & `5e-11`
+threshold seam, `cy == 0` symmetry, `SampleField` recolor, 4D slice endpoints, and palette
+cross-fade parity).
 
 ---
 
@@ -794,12 +811,13 @@ threshold seam, `cy == 0` symmetry, `SampleField` recolor, and 4D slice endpoint
 | `generators/generate_spiral_droste_index.py` | Generates a 900-frame mathematically exact spiraling Misiurewicz $M_{4,1}$ Droste loop (`27,480×` zoom + `+343.91°` clockwise corkscrew turn in linear Cosine IQ, `animation/spiral_droste_frames.json`). |
 | `generators/generate_burning_ship_relight_index.py` | Generates a 1679-frame Greyscale Burning Ship Ghost Galleon approach + `12s` GPU `SampleField` 3D relighting spotlight hold (`360°` azimuth orbit + `9° ↔ 68°` elevation breath) + QOI pullback (`animation/burning_ship_relight_frames.json`). |
 | `generators/generate_multibrot_4d_morph_index.py` | Generates a 2219-frame HSL Rainbow `z^6` 4D hyperplane slice morph from the 5-fold Pentagonal Multibrot through a period-8 minibrot crown into a 6-fold Rainbow Mandala Julia kaleidoscope + `360°` 3D spotlight + QOI 4D fold-back (`animation/multibrot_4d_morph_frames.json`). |
+| `generators/generate_dd_palette_tour_index.py` | Generates a 7200-frame (`2:00` @ 60 fps) 128-bit DD `8.75e22x` Seahorse Filigree Rose All-10-Palette Grand Gallery Tour (`40,960` iters, `1` GPU `SampleField` capture + `7,199` cross-fade/relighting recolors, `animation/dd_palette_tour_frames.json`). |
 | `build_arm64.bat` | Single-command build of `mandelbrot_app.exe` for arm64 (`sm_121`). |
 | `build_x86-64.bat` | Single-command build of `mandelbrot_app.exe` for x86-64 (`sm_86`). |
 | `build_anim_arm64.bat` | Single-command build of `mandel_anim.exe` for arm64 (`sm_121`). |
 | `build_anim_x86-64.bat` | Single-command build of `mandel_anim.exe` for x86-64 (`sm_86`). |
 | `tests/test_precision.cu` | Standalone CUDA precision & kernel regression harness (includes `mandel.cu` directly to verify GPU `dd` arithmetic, `cpow_*`, orbits, 3D normals, and render parity under `-O3`). |
-| `tests/verify_math.py` | Zero-dependency 80-digit `decimal.Decimal` Python runner that drives `tests/test_precision.exe` across 133 golden math, deep-zoom DD, and kernel consistency checks. |
+| `tests/verify_math.py` | Zero-dependency 80-digit `decimal.Decimal` Python runner that drives `tests/test_precision.exe` across 134 golden math, deep-zoom DD, and kernel consistency checks. |
 | `tests/build_tests_arm64.bat` / `x86-64.bat` | Single-command builds of `tests/test_precision.exe` for arm64 (`sm_121`) and x86-64 (`sm_86`). |
 | `docs/4d_slice_diagram.svg` | Vector geometric diagram of the 4D $(z_0, c) \in \mathbb{C}^2$ hyperplane slice embedded in `README.md`. |
 | `docs/4d_slice_progression.jpg` | 5-panel `z^6` progression (`s = 0.00 → 1.00`) rendered directly by `mandelbrot_app.exe` and embedded in `README.md`. |

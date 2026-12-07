@@ -122,6 +122,10 @@ static double g_juliaIm     = kJuliaPresets[0].im;
 static View  g_savedParamView    = view_default();
 static bool  g_hasSavedParamView = false;
 static int   g_palette      = 0;      // 0..PALETTE_COUNT-1 (keys 1-9, 0)
+static int   g_prevPalette  = 0;      // source palette during smooth interactive cross-fade
+static double g_paletteFadeStart = -1e9;
+static float g_paletteBlend = 0.0f;
+static constexpr double PALETTE_FADE_SEC = 0.40;
 static bool  g_logColor     = true;   // log-scaled coloring for deep zooms
 static float g_colorDensity = 1.0f;   // color cycle speed multiplier
 static float g_colorPhase   = 0.0f;   // cyclic phase offset [0, 1)
@@ -489,9 +493,13 @@ static void launchRender() {
     g_curIter = it;
     g_lastRenderInteracting = interIter || interAA;
 
+    bool fadingPal = (g_paletteFadeStart > 0.0 && g_prevPalette != g_palette && g_paletteBlend > 0.0f && g_paletteBlend < 1.0f);
+
     RenderParams params{};
     params.maxIter      = it;
-    params.palette      = g_palette;
+    params.palette      = fadingPal ? g_prevPalette : g_palette;
+    params.paletteB     = fadingPal ? g_palette : -1;
+    params.paletteBlend = fadingPal ? g_paletteBlend : 0.0f;
     params.useDD        = (g_view.width < DD_WIDTH_THRESHOLD);
     params.logColor     = g_logColor;
     params.colorDensity = g_colorDensity;
@@ -507,7 +515,9 @@ static void launchRender() {
     params.lightAzimuth   = g_lightAzimuth;
     params.lightElevation = g_lightElevation;
 
-    bool needDeriv = params.shading3D || (params.palette == PALETTE_DISTANCE_GLOW);
+    bool needDeriv = params.shading3D ||
+                     (params.palette == PALETTE_DISTANCE_GLOW) ||
+                     (params.paletteBlend > 0.0f && params.paletteB == PALETTE_DISTANCE_GLOW);
 
     g_inflightView           = g_view;
     g_inflightParams         = params;
@@ -654,6 +664,25 @@ static bool savePNG(const char* path, const SYSTEMTIME& localTime) {
 // ---------------------------------------------------------------------------
 // ImGui.
 // ---------------------------------------------------------------------------
+static void selectPalette(int newPal) {
+    if (newPal < 0) newPal = 0;
+    if (newPal >= PALETTE_COUNT) newPal = PALETTE_COUNT - 1;
+    if (newPal == g_palette) return;
+    // Smoothly cross-fade over 0.40s when a cached GPU SampleField is ready
+    // (and has derivatives if fading to/from Distance Glow).
+    bool needDeriv = g_shading3D || (g_palette == PALETTE_DISTANCE_GLOW) || (newPal == PALETTE_DISTANCE_GLOW);
+    if (g_fieldValid && (!needDeriv || g_fieldKey.hasDeriv)) {
+        g_prevPalette = g_palette;
+        g_paletteFadeStart = nowSec();
+        g_paletteBlend = 0.01f;
+    } else {
+        g_paletteFadeStart = -1e9;
+        g_paletteBlend = 0.0f;
+    }
+    g_palette = newPal;
+    g_dirty = true;
+}
+
 static void showUI() {
     char centerBuf[128];
     {
@@ -868,7 +897,10 @@ static void showUI() {
     ImGui::Separator();
 
     ImGui::SetNextItemWidth(260);
-    if (ImGui::Combo("Palette (1-9, 0)", &g_palette, kPaletteNames, PALETTE_COUNT)) g_dirty = true;
+    int uiPalette = g_palette;
+    if (ImGui::Combo("Palette (1-9, 0)", &uiPalette, kPaletteNames, PALETTE_COUNT)) {
+        selectPalette(uiPalette);
+    }
 
     if (ImGui::Checkbox("Log color scale", &g_logColor)) g_dirty = true;
     ImGui::SameLine();
@@ -1376,23 +1408,19 @@ LRESULT WINAPI wWinProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
         // Number keys 1-9 select palettes 0-8; 0 selects palette 9 (top-10 shortcuts).
         if (wp >= '1' && wp <= '9') {
-            g_palette = (int)(wp - '1');
-            g_dirty = true;
+            selectPalette((int)(wp - '1'));
             return 0;
         }
         if (wp == '0') {
-            g_palette = 9;
-            g_dirty = true;
+            selectPalette(9);
             return 0;
         }
         if (wp >= VK_NUMPAD1 && wp <= VK_NUMPAD9) {
-            g_palette = (int)(wp - VK_NUMPAD1);
-            g_dirty = true;
+            selectPalette((int)(wp - VK_NUMPAD1));
             return 0;
         }
         if (wp == VK_NUMPAD0) {
-            g_palette = 9;
-            g_dirty = true;
+            selectPalette(9);
             return 0;
         }
 
@@ -1798,6 +1826,20 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR, int nCmdShow) {
             g_lastLightTickSec = now;
         } else {
             g_lastLightTickSec = 0.0;
+        }
+
+        // Advance smooth interactive palette cross-fade (0.40s) on cached SampleField.
+        if (g_paletteFadeStart > 0.0 && !orbitInFlight) {
+            double u = (now - g_paletteFadeStart) / PALETTE_FADE_SEC;
+            if (u >= 1.0) {
+                g_paletteFadeStart = -1e9;
+                g_paletteBlend = 0.0f;
+            } else {
+                if (u < 0.0) u = 0.0;
+                float uf = (float)u;
+                g_paletteBlend = uf * uf * (3.0f - 2.0f * uf);
+            }
+            g_dirty = true;
         }
 
         // Once mouse/keyboard navigation settles after a fast preview render,

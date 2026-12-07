@@ -193,6 +193,8 @@ static constexpr float DEFAULT_LIGHT_ELEVATION = 49.0f;  // degrees above fracta
 struct RenderParams {
     int    maxIter;
     int    palette;        // 0 .. PALETTE_COUNT-1
+    int    paletteB;       // secondary palette for cross-fading (-1 or == palette = none)
+    float  paletteBlend;   // cross-fade factor in [0, 1]: 0 = palette, 1 = paletteB
     bool   useDD;          // true -> double-double kernel, false -> double kernel
     bool   logColor;       // true -> log2(1 + smooth) scaling (deep-zoom friendly)
     float  colorDensity;   // color cycle speed multiplier (default 1.0f)
@@ -466,6 +468,32 @@ MD_INLINE RGBf palette_color_f(int palette, float smooth_val, float dist_px,
         };
     }
     }
+}
+
+// Smoothly cross-fade between `paletteA` and `paletteB` by `blend` in [0, 1]
+// in gamma-2 linear light so complementary hues stay luminous mid-fade.
+// Fast-paths to `palette_color_f` with zero overhead when not blending.
+MD_INLINE RGBf palette_color_blended(int paletteA, int paletteB, float blend,
+                                     float smooth_val, float dist_px, bool interior,
+                                     bool logColor, float colorDensity, float colorPhase) {
+    if (blend <= 0.0f || paletteB < 0 || paletteB >= PALETTE_COUNT || paletteB == paletteA) {
+        return palette_color_f(paletteA, smooth_val, dist_px, interior,
+                               logColor, colorDensity, colorPhase);
+    }
+    if (blend >= 1.0f) {
+        return palette_color_f(paletteB, smooth_val, dist_px, interior,
+                               logColor, colorDensity, colorPhase);
+    }
+    RGBf a = palette_color_f(paletteA, smooth_val, dist_px, interior,
+                             logColor, colorDensity, colorPhase);
+    RGBf b = palette_color_f(paletteB, smooth_val, dist_px, interior,
+                             logColor, colorDensity, colorPhase);
+    float om = 1.0f - blend;
+    return {
+        sqrtf(a.r * a.r * om + b.r * b.r * blend),
+        sqrtf(a.g * a.g * om + b.g * b.g * blend),
+        sqrtf(a.b * a.b * om + b.b * b.b * blend)
+    };
 }
 
 // Applies directional normal-mapped 3D surface lighting from unit normal (nx, ny)
