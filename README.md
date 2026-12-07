@@ -199,7 +199,7 @@ the HSL rainbow palette. The HUD (top-left) shows live status and the controls.
 | **`L`** | Toggle the horizontal bottom palette legend overlay (defaults off; never burned into exported PNGs). |
 | **`R`** | Reset to the default view for the active formula, power, and Julia mode. |
 | **Formula / Power (`d`) / Julia** | Choose between **Mandelbrot / Multibrot**, **Tricorn / Mandelbar**, and **Burning Ship**, set integer exponent `d` (`2–8`), or enable Julia mode with curated presets and editable `Re`/`Im` inputs. Switching formula, power, or Julia preset reloads to a tailored default view. |
-| **4D slice** *(when Julia is on)* | Scrub `julia_blend` continuously across `0.00..1.00` (`0.00` = parameter plane, `1.00` = pure Julia set, intermediate values = diagonal 2D slices through 4D $(z_0, c) \in \mathbb{C}^2$ space) while keeping the critical pivot $(z_0 = 0, c = c_*)$ locked at screen center. |
+| **4D slice** *(when Julia is on)* | Scrub `julia_blend` continuously across `0.00..1.00` (`0.00` = parameter plane, `1.00` = pure Julia set, intermediate values = diagonal 2D slices through 4D $(z_0, c) \in \mathbb{C}^2$ space) while keeping the critical pivot $(z_0 = 0, c = c_{\ast})$ locked at screen center. |
 | **Rotation (`< / >`)** | Rotate the camera continuously across `-180°..180°` (with a quick `0 deg` reset button whenever non-zero). |
 | **View coordinates** *(collapsible)* | Expand to enter exact center real, center imaginary, or zoom level relative to width `3.5` (press Enter to apply). |
 | **Palette** combo | Switch coloring among the top-10 palettes. |
@@ -845,37 +845,43 @@ A [Misiurewicz point](https://en.wikipedia.org/wiki/Misiurewicz_point) on the bo
 
 `generators/generate_misiurewicz_loop_index.py` targets the real-axis band-merging point **$M_{5,2}$** ($c_0 \approx -1.4303576324513074 + 0i$, where $z_7 = z_5$). Because $c_0$ lies on the real axis, its multiplier $\lambda \approx -1.7214305298$ is purely real, so every even power $\lambda^{2n}$ scales with **exact $0^\circ$ rotation**. Zooming in by $\lambda^8 \approx 77.1109\times$ adds exactly $+16$ iterations to every exterior point; paired with linear coloring (`--linear --density 1.240079`), every pixel shifts by an exact integer palette cycle (`+1.0`), making the final frame match frame 1 in both geometry and color.
 
-With camera rotation (`View.angle`), `generators/generate_spiral_droste_index.py` generalizes the same principle to the off-axis 3-armed crystalline spiral **$M_{4,1}$** ($c_0 \approx -0.101096363846 + 0.956286510809i$, where $z_5 = z_4$ and $\lambda \approx 1.328330\,e^{+i\,119.553^\circ}$). Because $36 \times 119.553^\circ \equiv -16.088^\circ \pmod{360^\circ}$, zooming in by $|\lambda|^{36} \approx 27{,}480\times$ while rolling the camera by $+343.912^\circ$ (`1` full clockwise turn) aligns every arm, 3D highlight, and linear Cosine (IQ) color contour (`+4` exact cycles at `--density 2.204586`) back onto frame 1 with zero seam.
+With camera rotation (`View.angle`), `generators/generate_spiral_droste_index.py` generalizes the same principle to the off-axis 3-armed crystalline spiral **$M_{4,1}$** ($c_0 \approx -0.101096363846 + 0.956286510809i$, where $z_5 = z_4$ and $\lambda \approx 1.328330 \thinspace e^{+i \thinspace 119.553^\circ}$). Because $36 \times 119.553^\circ \equiv -16.088^\circ \pmod{360^\circ}$, zooming in by $|\lambda|^{36} \approx 27{,}480\times$ while rolling the camera by $+343.912^\circ$ (`1` full clockwise turn) aligns every arm, 3D highlight, and linear Cosine (IQ) color contour (`+4` exact cycles at `--density 2.204586`) back onto frame 1 with zero seam.
 
 ## About the 4D Hyperplane Slice
 
-At first glance, a **Mandelbrot / Multibrot set** and a **Julia set** feel like completely different pictures: one scans the constant $c$ while always starting at $z_0 = 0$, and the other freezes $c = c_*$ while scanning the starting point $z_0$. In reality, both are **perpendicular 2D cross-sections of the exact same 4-dimensional fractal** living in $\mathbb{C}^2 \cong \mathbb{R}^4$:
+At first glance, a **Mandelbrot / Multibrot set** and a **Julia set** feel like completely different pictures: one scans the constant $c$ while always starting at $z_0 = 0$, and the other freezes $c = c_{\ast}$ while scanning the starting point $z_0$. In reality, both are **perpendicular 2D cross-sections of the exact same 4-dimensional fractal** living in $\mathbb{C}^2 \cong \mathbb{R}^4$:
 
-$$\mathcal{F}_d = \left\{(z_0, c) \in \mathbb{C}^2 \;:\; z_{n+1} = z_n^d + c \text{ remains bounded as } n \to \infty\right\}$$
+$$
+\mathcal{F}_d = \left\lbrace (z_0, c) \in \mathbb{C}^2 \colon z_{n+1} = z_n^d + c \text{ remains bounded as } n \to \infty \right\rbrace
+$$
 
 - Slicing $\mathcal{F}_d$ along the horizontal 2D plane $z_0 = 0$ gives the **parameter plane** (Mandelbrot / Multibrot / Tricorn / Burning Ship).
-- Slicing $\mathcal{F}_d$ along the vertical 2D plane $c = c_*$ gives the **dynamical plane** (the Julia set for $c_*$).
-- The two perpendicular planes intersect at a single shared point in $\mathbb{C}^2$: the **critical point** $(z_0, c) = (0, c_*)$.
+- Slicing $\mathcal{F}_d$ along the vertical 2D plane $c = c_{\ast}$ gives the **dynamical plane** (the Julia set for $c_{\ast}$).
+- The two perpendicular planes intersect at a single shared point in $\mathbb{C}^2$: the **critical point** $(z_0, c) = (0, c_{\ast})$.
 
 ![4D hyperplane slice geometry in C^2](docs/4d_slice_diagram.svg)
 
 ### Pivot-anchored 4D slicing (`julia_blend` $s \in [0, 1]$)
 
-Instead of fading two unrelated renders together in image space, `mandel.cu` physically **tilts the 2D viewing hyperplane through 4D $(z_0, c)$ space** around that shared intersection $(0, c_*)$. For any screen coordinate $p \in \mathbb{C}$ and blend parameter $s \in [0, 1]$, we place the critical pivot at $p_{\text{pivot}} = (1 - s)\,c_*$ and map each pixel to:
+Instead of fading two unrelated renders together in image space, `mandel.cu` physically **tilts the 2D viewing hyperplane through 4D $(z_0, c)$ space** around that shared intersection $(0, c_{\ast})$. For any screen coordinate $p \in \mathbb{C}$ and blend parameter $s \in [0, 1]$, we place the critical pivot at $p_{\text{pivot}} = (1 - s) c_{\ast}$ and map each pixel to:
 
-$$\Delta = p - (1 - s)\,c_*, \qquad z_0(p) = s\,\Delta, \qquad c(p) = c_* + (1 - s)\,\Delta$$
+$$
+\Delta = p - (1 - s) c_{\ast}, \qquad z_0(p) = s \Delta, \qquad c(p) = c_{\ast} + (1 - s) \Delta
+$$
 
 Notice how cleanly both endpoints fall out with zero discontinuity:
 
-- **$s = 0$ (parameter plane):** $p_{\text{pivot}} = c_*$, so $\Delta = p - c_*$, giving $z_0 = 0$ and $c = p$ — the exact Multibrot plane, already centered on $c_*$ if your camera sits at $p_{\text{pivot}}$.
-- **$s = 1$ (Julia plane):** $p_{\text{pivot}} = 0$, so $\Delta = p$, giving $z_0 = p$ and $c = c_*$ — the exact Julia set for $c_*$, centered at the origin.
-- **$0 < s < 1$ (oblique 4D slice):** a diagonal 2D complex plane cutting through $\mathbb{C}^2$ that stays anchored on $(0, c_*)$ at screen center (in the interactive HUD, dragging **`4D slice`** automatically slides the camera center along $(1 - s)\,c_*$ so the fractal morphs in place instead of flying off-screen).
+- **$s = 0$ (parameter plane):** $p_{\text{pivot}} = c_{\ast}$, so $\Delta = p - c_{\ast}$, giving $z_0 = 0$ and $c = p$ — the exact Multibrot plane, already centered on $c_{\ast}$ if your camera sits at $p_{\text{pivot}}$.
+- **$s = 1$ (Julia plane):** $p_{\text{pivot}} = 0$, so $\Delta = p$, giving $z_0 = p$ and $c = c_{\ast}$ — the exact Julia set for $c_{\ast}$, centered at the origin.
+- **$0 < s < 1$ (oblique 4D slice):** a diagonal 2D complex plane cutting through $\mathbb{C}^2$ that stays anchored on $(0, c_{\ast})$ at screen center (in the interactive HUD, dragging **`4D slice`** automatically slides the camera center along $(1 - s) c_{\ast}$ so the fractal morphs in place instead of flying off-screen).
 
 ### Exact analytical 3D normals on every 4D slice
 
 Because $z_0(p)$ and $c(p)$ are both linear functions of the screen pixel $p$, the chain rule gives the exact derivative with respect to screen position on every intermediate 4D slice:
 
-$$\frac{\partial z_0}{\partial p} = s, \qquad \frac{\partial c}{\partial p} = 1 - s, \qquad \frac{\partial z_{n+1}}{\partial p} = d\,z_n^{d-1}\frac{\partial z_n}{\partial p} + (1 - s)$$
+$$
+\frac{\partial z_0}{\partial p} = s, \qquad \frac{\partial c}{\partial p} = 1 - s, \qquad \frac{\partial z_{n+1}}{\partial p} = d z_n^{d-1} \frac{\partial z_n}{\partial p} + (1 - s)
+$$
 
 (with the equivalent $2 \times 2$ real Jacobian for the non-holomorphic Tricorn and Burning Ship formulas, and full 128-bit double-double support when zoomed past `width < 5e-11`). That means 3D normal-mapped lighting and Distance Glow remain analytically exact across the entire 4D transition — no finite-difference stepping or shimmering artifacts.
 
@@ -884,12 +890,12 @@ $$\frac{\partial z_0}{\partial p} = s, \qquad \frac{\partial c}{\partial p} = 1 
 `generators/generate_multibrot_4d_morph_index.py` uses exponent $d = 6$ on both ends of the morph because higher powers make the 4D topology shift unmistakable:
 
 - **5-fold parameter plane ($s = 0$):** Rotating $c \mapsto e^{2\pi i/(d-1)} c$ conjugates the entire orbit $z_n \mapsto e^{2\pi i/(d-1)} z_n$, giving the $z^6 + c$ Multibrot exact **$(d - 1) = 5$-fold** pentagonal symmetry.
-- **6-fold Julia plane ($s = 1$):** Rotating $z_0 \mapsto e^{2\pi i/d} z_0$ leaves $z_1 = z_0^d + c_*$ strictly invariant, giving its Julia set exact **$d = 6$-fold** hexagonal mandala symmetry.
-- **Why the bloom accelerates near $s \in [0.75, 1.00]$:** After the first step, $z_1 = (s\,\Delta)^6 + c_* + (1 - s)\,\Delta$. Because the sixth power $|s\,\Delta|^6$ stays tiny compared to the linear $(1 - s)\,\Delta$ term whenever $|s\,\Delta| < 1$, the slice looks mostly Multibrot-like through small $s$, then dramatically fractures and blooms into 6-fold petals once $s$ crosses `~0.75` at near full view width. To pace that transformation evenly to the eye, Act 2 sweeps $s = 1 - (1 - u)^{2.6}$ while keeping the 4D pivot locked on the period-8 pentagonal minibrot (`+0.737140 + 0.371200i`) during the early expansion before gliding onto the 6-fold stained-glass mandala constant (`+0.750540 + 0.363390i`).
+- **6-fold Julia plane ($s = 1$):** Rotating $z_0 \mapsto e^{2\pi i/d} z_0$ leaves $z_1 = z_0^d + c_{\ast}$ strictly invariant, giving its Julia set exact **$d = 6$-fold** hexagonal mandala symmetry.
+- **Why the bloom accelerates near $s \in [0.75, 1.00]$:** After the first step, $z_1 = (s \Delta)^6 + c_{\ast} + (1 - s) \Delta$. Because the sixth power $|s \Delta|^6$ stays tiny compared to the linear $(1 - s) \Delta$ term whenever $|s \Delta| < 1$, the slice looks mostly Multibrot-like through small $s$, then dramatically fractures and blooms into 6-fold petals once $s$ crosses `~0.75` at near full view width. To pace that transformation evenly to the eye, Act 2 sweeps $s = 1 - (1 - u)^{2.6}$ while keeping the 4D pivot locked on the period-8 pentagonal minibrot (`+0.737140 + 0.371200i`) during the early expansion before gliding onto the 6-fold stained-glass mandala constant (`+0.750540 + 0.363390i`).
 
 ![z^6 4D hyperplane slice progression from 5-fold Multibrot to 6-fold Julia mandala](docs/4d_slice_progression.jpg)
 
-*Direct renders from `mandelbrot_app.exe` (`--formula mandelbrot --power 6 --palette 0 --density 1.20 --3d --aa`) anchored at $c_* = 0.750540 + 0.363390i$ showing the 5-fold Multibrot (`s = 0.00`) fracturing across intermediate 4D slices (`s = 0.72, 0.88, 0.96`) into the 6-fold Rainbow Mandala Julia (`s = 1.00`).*
+*Direct renders from `mandelbrot_app.exe` (`--formula mandelbrot --power 6 --palette 0 --density 1.20 --3d --aa`) anchored at $c_{\ast} = 0.750540 + 0.363390i$ showing the 5-fold Multibrot (`s = 0.00`) fracturing across intermediate 4D slices (`s = 0.72, 0.88, 0.96`) into the 6-fold Rainbow Mandala Julia (`s = 1.00`).*
 
 ## Ideas for later
 
